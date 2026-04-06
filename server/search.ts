@@ -12,26 +12,6 @@ type RawResult = {
   snippet?: unknown;
 };
 
-// ---------------------------------------------------------------------------
-// Entrypoint
-// ---------------------------------------------------------------------------
-
-export async function runBrowserSearch(input: SearchRequest): Promise<SearchItem[]> {
-  await runMcpAssistedSearch(input.query);
-
-  // Use official Google Custom Search API when credentials are configured.
-  if (process.env.GOOGLE_API_KEY && process.env.GOOGLE_CSE_ID) {
-    return runGoogleApiSearch(input);
-  }
-
-  // Fall back to Bing via Playwright (reliably works headless, no bot-wall).
-  return runBingPlaywrightSearch(input);
-}
-
-// ---------------------------------------------------------------------------
-// Provider 1: Google Custom Search JSON API
-// ---------------------------------------------------------------------------
-
 type GoogleCseItem = {
   title?: string;
   link?: string;
@@ -42,6 +22,16 @@ type GoogleCseResponse = {
   items?: GoogleCseItem[];
   error?: { message?: string };
 };
+
+export async function runBrowserSearch(input: SearchRequest): Promise<SearchItem[]> {
+  await runMcpAssistedSearch(input.query);
+
+  if (process.env.GOOGLE_API_KEY && process.env.GOOGLE_CSE_ID) {
+    return runGoogleApiSearch(input);
+  }
+
+  return runBingPlaywrightSearch(input);
+}
 
 async function runGoogleApiSearch(input: SearchRequest): Promise<SearchItem[]> {
   const params = new URLSearchParams({
@@ -72,10 +62,6 @@ async function runGoogleApiSearch(input: SearchRequest): Promise<SearchItem[]> {
 
   return items.filter((item) => item.url.startsWith("http"));
 }
-
-// ---------------------------------------------------------------------------
-// Provider 2: Bing via Playwright (headless-safe fallback)
-// ---------------------------------------------------------------------------
 
 async function runBingPlaywrightSearch(input: SearchRequest): Promise<SearchItem[]> {
   const browser = await chromium.launch({ headless: input.headless });
@@ -119,19 +105,14 @@ async function extractBingResults(page: Page): Promise<RawResult[]> {
       const link = card.querySelector<HTMLAnchorElement>("h2 a");
       const title = link?.textContent?.trim();
       const url = link?.getAttribute("href");
-      const snippet =
-        (
-          card.querySelector<HTMLElement>(".b_caption p, .b_snippet, .b_descript")
-        )?.textContent?.trim();
+      const snippet = card
+        .querySelector<HTMLElement>(".b_caption p, .b_snippet, .b_descript")
+        ?.textContent?.trim();
 
       return { title, url, snippet };
     });
   });
 }
-
-// ---------------------------------------------------------------------------
-// Shared helpers
-// ---------------------------------------------------------------------------
 
 function normalizeResults(rawItems: RawResult[], maxResults: number): SearchItem[] {
   const items: SearchItem[] = [];
@@ -157,18 +138,15 @@ function normalizeResults(rawItems: RawResult[], maxResults: number): SearchItem
 }
 
 function normalizeBingUrl(url: string): string {
-  // Bing wraps real URLs as: /ck/a?...&u=a1<base64url>&...
   if (url.includes("bing.com/ck/a") || url.startsWith("/ck/a")) {
     try {
       const parsed = new URL(url, "https://www.bing.com");
       const encoded = parsed.searchParams.get("u");
       if (encoded) {
-        // Strip leading "a1" marker then base64-decode
         const b64 = encoded.startsWith("a1") ? encoded.slice(2) : encoded;
         return Buffer.from(b64, "base64url").toString("utf-8");
       }
     } catch {
-      // Fall through and return original url
     }
   }
 

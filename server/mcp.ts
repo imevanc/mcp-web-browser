@@ -8,7 +8,6 @@ type McpUseModule = {
   }>;
 };
 
-// Best-effort bridge: if mcp-use is configured in .env we ask it to run a search tool.
 export async function runMcpAssistedSearch(query: string): Promise<void> {
   const serverUrl = process.env.MCP_SERVER_URL;
   if (!serverUrl) {
@@ -34,7 +33,5 @@ export async function runMcpAssistedSearch(query: string): Promise<void> {
       await client.close?.();
     }
   } catch {
-    // Ignore MCP issues so the Playwright fallback can still return results.
   }
 }
-
